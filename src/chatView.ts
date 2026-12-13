@@ -321,7 +321,7 @@ export class ChatView extends ItemView {
 		const bubbleEl = () => this.messagesEl;
 		el.createSpan({ cls: 'dss-typing', text: t(this.plugin.lang, 'chat.thinking') });
 		const typing = el.querySelector('.dss-typing');
-		setTimeout(() => typing?.remove(), 400);
+		window.setTimeout(() => typing?.remove(), 400);
 		this.scrollToBottom();
 		return bubble;
 	}

@@ -1,6 +1,6 @@
 name: Release
 
-# Tag a version (e.g. 0.3.0) whose manifest.json already says 0.3.0.
+# Tag a version (e.g. 0.4.0) whose manifest.json already says 0.4.0.
 on:
   push:
     tags:
@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write # OIDC token for build provenance
+  attestations: write
 
 jobs:
   release:
@@ -23,6 +25,18 @@ jobs:
           manifest=$(node -p "require('./manifest.json').version")
           echo "tag=$tag manifest=$manifest"
           test "$tag" = "$manifest"
+      - name: Build and test from source
+        run: |
+          npm ci
+          npm run build
+          npm test
+      - name: Attest build provenance for the release assets
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

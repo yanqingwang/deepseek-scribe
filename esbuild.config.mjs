@@ -1,6 +1,6 @@
 import esbuild from 'esbuild';
 import process from 'process';
-import builtins from 'builtin-modules';
+import { builtinModules } from 'node:module';
 
 const banner = `/*
 DeepSeek Scribe — MIT License.
@@ -19,7 +19,7 @@ const ctx = await esbuild.context({
     '@codemirror/autocomplete', '@codemirror/collab', '@codemirror/commands',
     '@codemirror/language', '@codemirror/lint', '@codemirror/search',
     '@codemirror/state', '@codemirror/view', '@lezer/common', '@lezer/highlight',
-    '@lezer/lr', ...builtins
+    '@lezer/lr', ...builtinModules, ...builtinModules.map((m) => `node:${m}`)
   ],
   format: 'cjs',
   target: 'es2018',

@@ -1,3 +1,5 @@
+import { requestUrl } from 'obsidian';
+
 /**
  * DeepSeek API client (OpenAI-compatible).
  *
@@ -81,6 +83,38 @@ export interface HttpResponse {
 	body: ReadableStream<Uint8Array> | null;
 }
 
+export interface RequestInitLite {
+	method: string;
+	headers: Record<string, string>;
+	body: string;
+	signal?: AbortSignal;
+}
+
+/** Read a field of an unknown object without `any`. */
+export function field(value: unknown, key: string): unknown {
+	return value !== null && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined;
+}
+
+/**
+ * One HTTP round-trip. Default transport is Obsidian's `requestUrl` (no CORS, works on
+ * mobile); the proxy transport passed via `fetchImpl` implements the same shape.
+ */
+export async function performRequest(
+	fetchImpl: FetchLike | undefined,
+	url: string,
+	init: RequestInitLite,
+): Promise<HttpResponse> {
+	if (fetchImpl) return fetchImpl(url, init);
+	const res: { status: number; text: string } = await requestUrl({
+		url,
+		method: init.method,
+		headers: init.headers,
+		body: init.body,
+		throw: false,
+	});
+	return { ok: res.status >= 200 && res.status < 300, status: res.status, text: async () => res.text, body: null };
+}
+
 /** What the chat view needs from any provider client. */
 export interface ChatClient {
 	streamChat(messages: ChatMessage[], handlers?: StreamHandlers): Promise<StreamResult>;
@@ -130,15 +164,11 @@ export class DeepSeekClient implements ChatClient {
 
 	private async post(body: string, signal?: AbortSignal): Promise<HttpResponse> {
 		const controller = new AbortController();
-		const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+		const timer = window.setTimeout(() => controller.abort(), TIMEOUT_MS);
 		const onAbort = () => controller.abort();
 		signal?.addEventListener('abort', onAbort);
 		try {
-			const doFetch = (this.opts.fetchImpl ?? ((u: string, init: RequestInit) => fetch(u, init))) as unknown as (
-				u: string,
-				init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal },
-			) => Promise<HttpResponse>;
-			const res = await doFetch(endpoint(this.opts.baseUrl), {
+			const res = await performRequest(this.opts.fetchImpl, endpoint(this.opts.baseUrl), {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json',
@@ -153,7 +183,7 @@ export class DeepSeekClient implements ChatClient {
 			}
 			return res;
 		} finally {
-			clearTimeout(timer);
+			window.clearTimeout(timer);
 			signal?.removeEventListener('abort', onAbort);
 		}
 	}
@@ -183,37 +213,43 @@ export class DeepSeekClient implements ChatClient {
 					if (!line.startsWith('data:')) continue;
 					const data = line.slice(5).trim();
 					if (!data || data === '[DONE]') continue;
-					let json: any;
+					let json: unknown;
 					try {
 						json = JSON.parse(data);
 					} catch {
 						continue;
 					}
-					const choice = json.choices?.[0];
-					if (!choice) continue;
-					if (choice.finish_reason) finishReason = choice.finish_reason;
-					const delta = choice.delta ?? {};
-					if (typeof delta.content === 'string' && delta.content) {
-						content += delta.content;
-						handlers.onDelta?.(delta.content);
+					const chunks = field(json, 'choices');
+					if (!Array.isArray(chunks) || !chunks[0]) continue;
+					const finish = field(chunks[0], 'finish_reason');
+					if (typeof finish === 'string' && finish) finishReason = finish;
+					const delta = field(chunks[0], 'delta');
+					const text = field(delta, 'content');
+					if (typeof text === 'string' && text) {
+						content += text;
+						handlers.onDelta?.(text);
 					}
-					if (typeof delta.reasoning_content === 'string' && delta.reasoning_content) {
-						reasoning += delta.reasoning_content;
-						handlers.onReasoning?.(delta.reasoning_content);
+					const thinking = field(delta, 'reasoning_content');
+					if (typeof thinking === 'string' && thinking) {
+						reasoning += thinking;
+						handlers.onReasoning?.(thinking);
 					}
-					for (const tc of delta.tool_calls ?? []) {
-						const idx = typeof tc.index === 'number' ? tc.index : 0;
+					const incoming = field(delta, 'tool_calls');
+					if (!Array.isArray(incoming)) continue;
+					for (const raw of incoming) {
+						const index = field(raw, 'index');
+						const idx = typeof index === 'number' ? index : 0;
 						if (!toolCalls[idx]) {
-							toolCalls[idx] = {
-								id: tc.id ?? `call_${idx}`,
-								type: 'function',
-								function: { name: '', arguments: '' },
-							};
+							toolCalls[idx] = { id: `call_${idx}`, type: 'function', function: { name: '', arguments: '' } };
 						}
 						const slot = toolCalls[idx];
-						if (tc.id) slot.id = tc.id;
-						if (tc.function?.name) slot.function.name += tc.function.name;
-						if (tc.function?.arguments) slot.function.arguments += tc.function.arguments;
+						const id = field(raw, 'id');
+						if (typeof id === 'string' && id) slot.id = id;
+						const fn = field(raw, 'function');
+						const fnName = field(fn, 'name');
+						const fnArgs = field(fn, 'arguments');
+						if (typeof fnName === 'string') slot.function.name += fnName;
+						if (typeof fnArgs === 'string') slot.function.arguments += fnArgs;
 					}
 				}
 			}
@@ -230,8 +266,8 @@ export class DeepSeekClient implements ChatClient {
 	/** Non-streaming call for one-shot tasks (summary, rewrite). */
 	async complete(messages: ChatMessage[], signal?: AbortSignal): Promise<string> {
 		const res = await this.post(this.body(messages, undefined, false), signal);
-		const json: any = JSON.parse(await res.text());
-		const text = json.choices?.[0]?.message?.content;
+		const choices = field(JSON.parse(await res.text()) as unknown, 'choices');
+		const text = Array.isArray(choices) ? field(field(choices[0], 'message'), 'content') : undefined;
 		if (typeof text !== 'string') throw new DeepSeekError('The response did not contain text.');
 		return text;
 	}
@@ -240,8 +276,9 @@ export class DeepSeekClient implements ChatClient {
 function explain(status: number, body: string): string {
 	const detail = (() => {
 		try {
-			const j = JSON.parse(body);
-			return j?.error?.message ?? j?.message ?? body;
+			const parsed = JSON.parse(body) as unknown;
+			const message = field(field(parsed, 'error'), 'message') ?? field(parsed, 'message');
+			return typeof message === 'string' ? message : body;
 		} catch {
 			return body;
 		}

@@ -33,3 +33,16 @@ export const MarkdownRenderer = { render: async () => {} };
 export const moment = Object.assign(() => ({}), { locale: () => 'en' });
 export function setIcon() {}
 export function debounce(fn) { return fn; }
+
+/**
+ * Stand-in for requestUrl. The response lives on `globalThis` so it can be set from the
+ * test *and* read by the copy of this module that esbuild inlines into the bundle.
+ */
+const DEFAULT_RESPONSE = () => ({ status: 200, headers: {}, text: '{}', json: {}, arrayBuffer: new ArrayBuffer(0) });
+export function setRequestUrl(fn) {
+	globalThis.__dssRequestUrl = fn;
+}
+export async function requestUrl(param) {
+	const impl = globalThis.__dssRequestUrl ?? DEFAULT_RESPONSE;
+	return impl(param);
+}

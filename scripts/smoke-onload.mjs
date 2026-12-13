@@ -68,7 +68,7 @@ const app = {
   },
 };
 globalThis.__DATA__ = process.env.DATA_JSON ? JSON.parse(process.env.DATA_JSON) : null;
-const inst = new P(app, { id: 'deepseek-scribe', name: 'DeepSeek Scribe', version: '0.2.0' });
+const inst = new P(app, { id: 'deepseek-scribe', name: 'DeepSeek Scribe', version: '0.4.0' });
 await inst.onload();
 console.log(JSON.stringify({
   ok: true,

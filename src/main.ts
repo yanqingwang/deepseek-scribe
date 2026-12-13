@@ -69,7 +69,8 @@ export default class DeepSeekScribePlugin extends Plugin {
 	}
 
 	onunload(): void {
-		this.app.workspace.detachLeavesOfType(VIEW_TYPE_CHAT);
+		// Do not detach leaves here: Obsidian restores the leaf the user placed, and
+		// detaching resets it to its default location on the next load.
 	}
 
 	/* ------------------------------------------------------------------ settings */
@@ -101,7 +102,7 @@ export default class DeepSeekScribePlugin extends Plugin {
 	private async importFromVaultAgent(): Promise<void> {
 		if (this.settings.importedFromVaultAgent) return;
 		this.settings.importedFromVaultAgent = true;
-		const path = '.obsidian/plugins/vault-agent/data.json';
+		const path = `${this.app.vault.configDir}/plugins/vault-agent/data.json`;
 		let raw: string;
 		try {
 			raw = await this.app.vault.adapter.read(path);
@@ -200,7 +201,7 @@ export default class DeepSeekScribePlugin extends Plugin {
 		try {
 			const res = await Promise.race([
 				requestUrl({ url, method: 'GET', headers: { Authorization: `Bearer ${this.apiKeyFor(profile)}` }, throw: false }),
-				new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 10_000)),
+				new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error('timeout')), 10_000)),
 			]);
 			if (res.status >= 400) throw new Error(`HTTP ${res.status}`);
 			const models = parseModels(res.json ?? JSON.parse(res.text || '{}'));

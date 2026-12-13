@@ -3,7 +3,7 @@
  * The shape mirrors AI Vault Agent CN so the same provider presets, protocol
  * switch and proxy field behave identically in both plugins.
  */
-import { App, PluginSettingTab, SecretComponent, Setting } from 'obsidian';
+import { App, PluginSettingTab, SecretComponent, Setting, debounce } from 'obsidian';
 import type DeepSeekScribePlugin from './main';
 import { t, type Lang } from './i18n';
 import { applyPreset, makeProfile, presetById, PROVIDERS, type Profile } from './providers';
@@ -93,15 +93,28 @@ export class DeepSeekScribeSettingTab extends PluginSettingTab {
 		super(app, plugin);
 	}
 
+	private rebuild: (() => void) | null = null;
+
 	display(): void {
+		// debounce: keeps the settings search index in step with the rebuilt tab.
+		// Built lazily so the module helper is only needed once the tab is shown.
+		this.rebuild ??= debounce(() => this.renderTab(), 100, true);
+		this.rebuild();
+	}
+
+	private get lang(): Lang {
+		return this.plugin.lang;
+	}
+
+	private renderTab(): void {
 		const { containerEl } = this;
-		const lang = this.plugin.lang;
+		const lang = this.lang;
 		const s = this.plugin.settings;
 		containerEl.empty();
-		containerEl.createEl('h2', { text: t(lang, 'settings.heading') });
+		new Setting(containerEl).setName(t(lang, 'settings.heading')).setHeading();
 
 		/* ---------- agents ---------- */
-		containerEl.createEl('h3', { text: t(lang, 'settings.agents') });
+		new Setting(containerEl).setName(t(lang, 'settings.agents')).setHeading();
 		const current = activeProfile(s);
 
 		new Setting(containerEl)
@@ -164,7 +177,7 @@ export class DeepSeekScribeSettingTab extends PluginSettingTab {
 		if (current) this.renderProfile(containerEl, current);
 
 		/* ---------- privacy ---------- */
-		containerEl.createEl('h3', { text: t(lang, 'settings.privacy') });
+		new Setting(containerEl).setName(t(lang, 'settings.privacy')).setHeading();
 		new Setting(containerEl)
 			.setName(t(lang, 'settings.privacyMode'))
 			.setDesc(t(lang, 'settings.privacyModeDesc'))
@@ -178,7 +191,7 @@ export class DeepSeekScribeSettingTab extends PluginSettingTab {
 		containerEl.createEl('p', { cls: 'setting-item-description', text: t(lang, 'settings.privacyGuarantees') });
 
 		/* ---------- generation ---------- */
-		containerEl.createEl('h3', { text: t(lang, 'settings.generation') });
+		new Setting(containerEl).setName(t(lang, 'settings.generation')).setHeading();
 		const p = current;
 		if (p) {
 			new Setting(containerEl)
@@ -218,7 +231,7 @@ export class DeepSeekScribeSettingTab extends PluginSettingTab {
 		}
 
 		/* ---------- context ---------- */
-		containerEl.createEl('h3', { text: t(lang, 'settings.context') });
+		new Setting(containerEl).setName(t(lang, 'settings.context')).setHeading();
 		new Setting(containerEl)
 			.setName(t(lang, 'settings.maxContextChars'))
 			.setDesc(t(lang, 'settings.maxContextCharsDesc'))
@@ -252,7 +265,7 @@ export class DeepSeekScribeSettingTab extends PluginSettingTab {
 			);
 
 		/* ---------- misc ---------- */
-		containerEl.createEl('h3', { text: t(lang, 'settings.misc') });
+		new Setting(containerEl).setName(t(lang, 'settings.misc')).setHeading();
 		new Setting(containerEl)
 			.setName(t(lang, 'settings.language'))
 			.setDesc(t(lang, 'settings.languageDesc'))
@@ -284,7 +297,7 @@ export class DeepSeekScribeSettingTab extends PluginSettingTab {
 
 	private renderProfile(containerEl: HTMLElement, p: Profile): void {
 		const lang = this.plugin.lang;
-		containerEl.createEl('h3', { text: t(lang, 'settings.profileSection') });
+		new Setting(containerEl).setName(t(lang, 'settings.profileSection')).setHeading();
 
 		new Setting(containerEl).setName(t(lang, 'settings.agentName')).addText((text) =>
 			text.setValue(p.name).onChange(async (value) => {

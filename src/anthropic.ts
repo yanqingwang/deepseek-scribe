@@ -2,7 +2,7 @@
  * Anthropic Messages client (POST /v1/messages) with SSE streaming and tool use.
  * Covers Claude and Anthropic-compatible endpoints such as 火山方舟 Coding Plan.
  */
-import type { ChatMessage, ChatClient, FetchLike, StreamHandlers, StreamResult, ToolCall, ToolDef } from './api';
+import { field, performRequest, type ChatMessage, type ChatClient, type FetchLike, type StreamHandlers, type StreamResult, type ToolCall, type ToolDef } from './api';
 
 export const ANTHROPIC_VERSION = '2023-06-01';
 
@@ -18,7 +18,8 @@ interface HttpResponse {
 
 function parseArgs(raw: string): Record<string, unknown> {
 	try {
-		return JSON.parse(raw || '{}');
+		const parsed: unknown = JSON.parse(raw || '{}');
+		return parsed !== null && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
 	} catch {
 		return {};
 	}
@@ -74,11 +75,7 @@ export class AnthropicClient implements ChatClient {
 
 	private async post(body: string, signal?: AbortSignal): Promise<HttpResponse> {
 		const url = `${this.opts.baseUrl.replace(/\/+$/, '')}/v1/messages`;
-		const doFetch = (this.opts.fetchImpl ?? ((u: string, init: RequestInit) => fetch(u, init))) as unknown as (
-			u: string,
-			init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal },
-		) => Promise<HttpResponse>;
-		const res = await doFetch(url, {
+		const res = await performRequest(this.opts.fetchImpl, url, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json', 'x-api-key': this.opts.apiKey, 'anthropic-version': ANTHROPIC_VERSION },
 			body,
@@ -114,40 +111,58 @@ export class AnthropicClient implements ChatClient {
 					if (!line.startsWith('data:')) continue;
 					const data = line.slice(5).trim();
 					if (!data || data === '[DONE]') continue;
-					let evt: any;
+					let evt: unknown;
 					try {
-						evt = JSON.parse(data);
+						evt = JSON.parse(data) as unknown;
 					} catch {
 						continue;
 					}
-					switch (evt.type) {
+					const index = field(evt, 'index');
+					const block = field(evt, 'content_block');
+					const delta = field(evt, 'delta');
+					const idx = typeof index === 'number' ? index : 0;
+					switch (field(evt, 'type')) {
 						case 'content_block_start': {
-							const block = evt.content_block ?? {};
-							if (block.type === 'tool_use') {
-								toolCalls[evt.index] = { id: block.id ?? `call_${evt.index}`, type: 'function', function: { name: block.name ?? '', arguments: '' } };
-								jsonByIndex.set(evt.index, '');
+							if (field(block, 'type') === 'tool_use') {
+								const id = field(block, 'id');
+								const name = field(block, 'name');
+								toolCalls[idx] = {
+									id: typeof id === 'string' ? id : `call_${idx}`,
+									type: 'function',
+									function: { name: typeof name === 'string' ? name : '', arguments: '' },
+								};
+								jsonByIndex.set(idx, '');
 							}
 							break;
 						}
 						case 'content_block_delta': {
-							const d = evt.delta ?? {};
-							if (d.type === 'text_delta' && d.text) {
-								content += d.text;
-								handlers.onDelta?.(d.text);
-							} else if (d.type === 'thinking_delta' && d.thinking) {
-								reasoning += d.thinking;
-								handlers.onReasoning?.(d.thinking);
-							} else if (d.type === 'input_json_delta' && typeof d.partial_json === 'string') {
-								jsonByIndex.set(evt.index, (jsonByIndex.get(evt.index) ?? '') + d.partial_json);
+							const kind = field(delta, 'type');
+							if (kind === 'text_delta') {
+								const text = field(delta, 'text');
+								if (typeof text === 'string' && text) {
+									content += text;
+									handlers.onDelta?.(text);
+								}
+							} else if (kind === 'thinking_delta') {
+								const thinking = field(delta, 'thinking');
+								if (typeof thinking === 'string' && thinking) {
+									reasoning += thinking;
+									handlers.onReasoning?.(thinking);
+								}
+							} else if (kind === 'input_json_delta') {
+								const partial = field(delta, 'partial_json');
+								if (typeof partial === 'string') jsonByIndex.set(idx, (jsonByIndex.get(idx) ?? '') + partial);
 							}
 							break;
 						}
 						case 'message_delta': {
-							if (evt.delta?.stop_reason) stopReason = evt.delta.stop_reason;
+							const stop = field(delta, 'stop_reason');
+							if (typeof stop === 'string' && stop) stopReason = stop;
 							break;
 						}
 						case 'error': {
-							throw new Error(evt.error?.message ?? 'Anthropic 流式错误');
+							const message = field(field(evt, 'error'), 'message');
+							throw new Error(typeof message === 'string' ? message : 'Anthropic 流式错误');
 						}
 					}
 				}
@@ -165,9 +180,13 @@ export class AnthropicClient implements ChatClient {
 
 	async complete(messages: ChatMessage[], signal?: AbortSignal): Promise<string> {
 		const res = await this.post(this.body(messages, undefined, false), signal);
-		const json: any = JSON.parse(await res.text());
-		const blocks = json.content ?? [];
-		const text = blocks.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
+		const content = field(JSON.parse(await res.text()) as unknown, 'content');
+		const blocks = Array.isArray(content) ? content : [];
+		const text = blocks
+			.filter((block) => field(block, 'type') === 'text')
+			.map((block) => field(block, 'text'))
+			.filter((part): part is string => typeof part === 'string')
+			.join('');
 		if (!text) throw new Error('响应中没有文本');
 		return text;
 	}
