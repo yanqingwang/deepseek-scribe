@@ -1,4 +1,4 @@
-name: release
+name: Release
 
 # Tag a version (e.g. 0.3.0) whose manifest.json already says 0.3.0.
 on:
