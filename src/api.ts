@@ -105,6 +105,8 @@ export async function performRequest(
 	init: RequestInitLite,
 ): Promise<HttpResponse> {
 	if (fetchImpl) return fetchImpl(url, init);
+	// requestUrl cannot stream: the whole body arrives as text, so `body` stays null and
+	// consumers parse `text()` instead (see streamChat).
 	const res: { status: number; text: string } = await requestUrl({
 		url,
 		method: init.method,
@@ -119,6 +121,40 @@ export async function performRequest(
 export interface ChatClient {
 	streamChat(messages: ChatMessage[], handlers?: StreamHandlers): Promise<StreamResult>;
 	complete(messages: ChatMessage[], signal?: AbortSignal): Promise<string>;
+}
+
+/**
+ * Read SSE frames from a response. A streaming transport hands back a ReadableStream; the
+ * `requestUrl` transport hands back the entire body at once (no stream, so no progressive
+ * updates — the answer appears when it is complete).
+ */
+export async function forEachSseData(res: HttpResponse, onData: (payload: string) => void): Promise<void> {
+	if (res.body) {
+		const reader = res.body.getReader();
+		const decoder = new TextDecoder();
+		let buffer = '';
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			buffer += decoder.decode(value, { stream: true });
+			const frames = buffer.split('\n\n');
+			buffer = frames.pop() ?? '';
+			for (const frame of frames) emitFrame(frame, onData);
+		}
+		if (buffer) emitFrame(buffer, onData);
+		return;
+	}
+	// no stream: the whole body is already available
+	const text = await res.text();
+	for (const frame of text.split('\n\n')) emitFrame(frame, onData);
+}
+
+function emitFrame(frame: string, onData: (payload: string) => void): void {
+	for (const line of frame.split('\n')) {
+		if (!line.startsWith('data:')) continue;
+		const payload = line.slice(5).trim();
+		if (payload && payload !== '[DONE]') onData(payload);
+	}
 }
 
 export class DeepSeekError extends Error {
@@ -188,72 +224,60 @@ export class DeepSeekClient implements ChatClient {
 		}
 	}
 
-	/** Stream one assistant turn, accumulating text, reasoning and tool calls. */
+	/**
+	 * One assistant turn, accumulating text, reasoning and tool calls.
+	 *
+	 * Uses the streaming transport when one is injected (proxy / tests). With Obsidian's
+	 * `requestUrl` there is no stream — the complete SSE body arrives at once and is parsed
+	 * with the same reader, so the answer simply appears finished instead of token by token.
+	 */
 	async streamChat(messages: ChatMessage[], handlers: StreamHandlers = {}): Promise<StreamResult> {
 		const res = await this.post(this.body(messages, handlers.tools, true), handlers.signal);
-		if (!res.body) throw new DeepSeekError('The response has no body.');
-
-		const reader = res.body.getReader();
-		const decoder = new TextDecoder();
-		let buffer = '';
 		let content = '';
 		let reasoning = '';
 		let finishReason = '';
 		const toolCalls: ToolCall[] = [];
 
-		while (true) {
-			const { done, value } = await reader.read();
-			if (done) break;
-			buffer += decoder.decode(value, { stream: true });
-			// SSE frames are separated by a blank line; keep the remainder buffered
-			const frames = buffer.split('\n\n');
-			buffer = frames.pop() ?? '';
-			for (const frame of frames) {
-				for (const line of frame.split('\n')) {
-					if (!line.startsWith('data:')) continue;
-					const data = line.slice(5).trim();
-					if (!data || data === '[DONE]') continue;
-					let json: unknown;
-					try {
-						json = JSON.parse(data);
-					} catch {
-						continue;
-					}
-					const chunks = field(json, 'choices');
-					if (!Array.isArray(chunks) || !chunks[0]) continue;
-					const finish = field(chunks[0], 'finish_reason');
-					if (typeof finish === 'string' && finish) finishReason = finish;
-					const delta = field(chunks[0], 'delta');
-					const text = field(delta, 'content');
-					if (typeof text === 'string' && text) {
-						content += text;
-						handlers.onDelta?.(text);
-					}
-					const thinking = field(delta, 'reasoning_content');
-					if (typeof thinking === 'string' && thinking) {
-						reasoning += thinking;
-						handlers.onReasoning?.(thinking);
-					}
-					const incoming = field(delta, 'tool_calls');
-					if (!Array.isArray(incoming)) continue;
-					for (const raw of incoming) {
-						const index = field(raw, 'index');
-						const idx = typeof index === 'number' ? index : 0;
-						if (!toolCalls[idx]) {
-							toolCalls[idx] = { id: `call_${idx}`, type: 'function', function: { name: '', arguments: '' } };
-						}
-						const slot = toolCalls[idx];
-						const id = field(raw, 'id');
-						if (typeof id === 'string' && id) slot.id = id;
-						const fn = field(raw, 'function');
-						const fnName = field(fn, 'name');
-						const fnArgs = field(fn, 'arguments');
-						if (typeof fnName === 'string') slot.function.name += fnName;
-						if (typeof fnArgs === 'string') slot.function.arguments += fnArgs;
-					}
-				}
+		await forEachSseData(res, (data) => {
+			let json: unknown;
+			try {
+				json = JSON.parse(data);
+			} catch {
+				return;
 			}
-		}
+			const chunks = field(json, 'choices');
+			if (!Array.isArray(chunks) || !chunks[0]) return;
+			const finish = field(chunks[0], 'finish_reason');
+			if (typeof finish === 'string' && finish) finishReason = finish;
+			const delta = field(chunks[0], 'delta');
+			const text = field(delta, 'content');
+			if (typeof text === 'string' && text) {
+				content += text;
+				handlers.onDelta?.(text);
+			}
+			const thinking = field(delta, 'reasoning_content');
+			if (typeof thinking === 'string' && thinking) {
+				reasoning += thinking;
+				handlers.onReasoning?.(thinking);
+			}
+			const incoming = field(delta, 'tool_calls');
+			if (!Array.isArray(incoming)) return;
+			for (const raw of incoming) {
+				const index = field(raw, 'index');
+				const idx = typeof index === 'number' ? index : 0;
+				if (!toolCalls[idx]) {
+					toolCalls[idx] = { id: `call_${idx}`, type: 'function', function: { name: '', arguments: '' } };
+				}
+				const slot = toolCalls[idx];
+				const id = field(raw, 'id');
+				if (typeof id === 'string' && id) slot.id = id;
+				const fn = field(raw, 'function');
+				const fnName = field(fn, 'name');
+				const fnArgs = field(fn, 'arguments');
+				if (typeof fnName === 'string') slot.function.name += fnName;
+				if (typeof fnArgs === 'string') slot.function.arguments += fnArgs;
+			}
+		});
 
 		return {
 			content,

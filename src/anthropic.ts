@@ -2,7 +2,7 @@
  * Anthropic Messages client (POST /v1/messages) with SSE streaming and tool use.
  * Covers Claude and Anthropic-compatible endpoints such as 火山方舟 Coding Plan.
  */
-import { field, performRequest, type ChatMessage, type ChatClient, type FetchLike, type StreamHandlers, type StreamResult, type ToolCall, type ToolDef } from './api';
+import { field, forEachSseData, performRequest, type ChatMessage, type ChatClient, type FetchLike, type StreamHandlers, type StreamResult, type ToolCall, type ToolDef } from './api';
 
 export const ANTHROPIC_VERSION = '2023-06-01';
 
@@ -88,86 +88,71 @@ export class AnthropicClient implements ChatClient {
 		return res;
 	}
 
+	/** Same rule as the OpenAI client: stream when available, parse the whole body otherwise. */
 	async streamChat(messages: ChatMessage[], handlers: StreamHandlers = {}): Promise<StreamResult> {
 		const res = await this.post(this.body(messages, handlers.tools, true), handlers.signal);
-		if (!res.body) throw new Error('响应没有 body');
-		const reader = res.body.getReader();
-		const decoder = new TextDecoder();
-		let buffer = '';
 		let content = '';
 		let reasoning = '';
 		let stopReason = '';
 		const toolCalls: ToolCall[] = [];
 		const jsonByIndex = new Map<number, string>();
 
-		while (true) {
-			const { done, value } = await reader.read();
-			if (done) break;
-			buffer += decoder.decode(value, { stream: true });
-			const frames = buffer.split('\n\n');
-			buffer = frames.pop() ?? '';
-			for (const frame of frames) {
-				for (const line of frame.split('\n')) {
-					if (!line.startsWith('data:')) continue;
-					const data = line.slice(5).trim();
-					if (!data || data === '[DONE]') continue;
-					let evt: unknown;
-					try {
-						evt = JSON.parse(data) as unknown;
-					} catch {
-						continue;
+		await forEachSseData(res, (data) => {
+			let evt: unknown;
+			try {
+				evt = JSON.parse(data) as unknown;
+			} catch {
+				return;
+			}
+			const index = field(evt, 'index');
+			const block = field(evt, 'content_block');
+			const delta = field(evt, 'delta');
+			const idx = typeof index === 'number' ? index : 0;
+			switch (field(evt, 'type')) {
+				case 'content_block_start': {
+					if (field(block, 'type') === 'tool_use') {
+						const id = field(block, 'id');
+						const name = field(block, 'name');
+						toolCalls[idx] = {
+							id: typeof id === 'string' ? id : `call_${idx}`,
+							type: 'function',
+							function: { name: typeof name === 'string' ? name : '', arguments: '' },
+						};
+						jsonByIndex.set(idx, '');
 					}
-					const index = field(evt, 'index');
-					const block = field(evt, 'content_block');
-					const delta = field(evt, 'delta');
-					const idx = typeof index === 'number' ? index : 0;
-					switch (field(evt, 'type')) {
-						case 'content_block_start': {
-							if (field(block, 'type') === 'tool_use') {
-								const id = field(block, 'id');
-								const name = field(block, 'name');
-								toolCalls[idx] = {
-									id: typeof id === 'string' ? id : `call_${idx}`,
-									type: 'function',
-									function: { name: typeof name === 'string' ? name : '', arguments: '' },
-								};
-								jsonByIndex.set(idx, '');
-							}
-							break;
+					break;
+				}
+				case 'content_block_delta': {
+					const kind = field(delta, 'type');
+					if (kind === 'text_delta') {
+						const text = field(delta, 'text');
+						if (typeof text === 'string' && text) {
+							content += text;
+							handlers.onDelta?.(text);
 						}
-						case 'content_block_delta': {
-							const kind = field(delta, 'type');
-							if (kind === 'text_delta') {
-								const text = field(delta, 'text');
-								if (typeof text === 'string' && text) {
-									content += text;
-									handlers.onDelta?.(text);
-								}
-							} else if (kind === 'thinking_delta') {
-								const thinking = field(delta, 'thinking');
-								if (typeof thinking === 'string' && thinking) {
-									reasoning += thinking;
-									handlers.onReasoning?.(thinking);
-								}
-							} else if (kind === 'input_json_delta') {
-								const partial = field(delta, 'partial_json');
-								if (typeof partial === 'string') jsonByIndex.set(idx, (jsonByIndex.get(idx) ?? '') + partial);
-							}
-							break;
+					} else if (kind === 'thinking_delta') {
+						const thinking = field(delta, 'thinking');
+						if (typeof thinking === 'string' && thinking) {
+							reasoning += thinking;
+							handlers.onReasoning?.(thinking);
 						}
-						case 'message_delta': {
-							const stop = field(delta, 'stop_reason');
-							if (typeof stop === 'string' && stop) stopReason = stop;
-							break;
-						}
-						case 'error': {
-							const message = field(field(evt, 'error'), 'message');
-							throw new Error(typeof message === 'string' ? message : 'Anthropic 流式错误');
-						}
+					} else if (kind === 'input_json_delta') {
+						const partial = field(delta, 'partial_json');
+						if (typeof partial === 'string') jsonByIndex.set(idx, (jsonByIndex.get(idx) ?? '') + partial);
 					}
+					break;
+				}
+				case 'message_delta': {
+					const stop = field(delta, 'stop_reason');
+					if (typeof stop === 'string' && stop) stopReason = stop;
+					break;
+				}
+				case 'error': {
+					const message = field(field(evt, 'error'), 'message');
+					throw new Error(typeof message === 'string' ? message : 'Anthropic 流式错误');
 				}
 			}
-		}
+		});
 
 		for (const [index, json] of jsonByIndex) {
 			const call = toolCalls[index];

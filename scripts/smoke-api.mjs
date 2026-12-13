@@ -45,8 +45,12 @@ const assert = (cond, msg) => {
 };
 
 /** requestUrl stub: one fixed answer. */
-const respond = (status, text) =>
-	setRequestUrl(async () => ({ status, headers: {}, text, json: JSON.parse(text), arrayBuffer: new ArrayBuffer(0) }));
+const respond = (status, text) => {
+	// like Obsidian: json is parsed only for JSON bodies (an SSE body has none)
+	let json = null;
+	try { json = JSON.parse(text); } catch { json = null; }
+	return setRequestUrl(async () => ({ status, headers: {}, text, json, arrayBuffer: new ArrayBuffer(0) }));
+};
 
 /** fetchImpl stub: SSE frames as a streaming body. */
 const streamImpl = (frames) => async () => {
@@ -129,4 +133,32 @@ const a2 = await new AnthropicClient({
 }).complete([{ role: 'user', content: 'x' }]);
 assert(a2 === 'done', 'anthropic complete via requestUrl');
 
-console.log('api ok: requestUrl (complete/errors) + fetchImpl (openai & anthropic streaming, tool deltas)');
+// 6) REGRESSION: requestUrl gives no stream — chat must still work from the whole body
+const sseBody = (frames) => frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join('') + 'data: [DONE]\n\n';
+respond(200, sseBody([
+	{ choices: [{ delta: { content: '你' } }] },
+	{ choices: [{ delta: { content: '好' } }] },
+	{ choices: [{ finish_reason: 'stop', delta: {} }] },
+]));
+let streamedChunks = 0;
+const r3 = await new DeepSeekClient(opts()).streamChat([{ role: 'user', content: 'hi' }], { onDelta: () => streamedChunks++ });
+assert(r3.content === '你好' && r3.finishReason === 'stop', `requestUrl chat body: ${r3.content}`);
+assert(streamedChunks === 2, 'onDelta still fires per parsed frame');
+
+respond(200, sseBody([
+	{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c9', function: { name: 'read_note', arguments: '{"path":"a.md"}' } }] } }] },
+	{ choices: [{ finish_reason: 'tool_calls', delta: {} }] },
+]));
+const r4 = await new DeepSeekClient(opts()).streamChat([{ role: 'user', content: 'x' }]);
+assert(r4.toolCalls.length === 1 && r4.toolCalls[0].function.arguments === '{"path":"a.md"}', 'requestUrl chat tool calls');
+
+respond(200, sseBody([
+	{ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+	{ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '嗨' } },
+	{ type: 'message_delta', delta: { stop_reason: 'end_turn' } },
+]));
+const a3 = await new AnthropicClient({ baseUrl: 'https://ark.example.com/api/coding', apiKey: 'k', model: 'm', temperature: 0.7, maxTokens: 1024 })
+	.streamChat([{ role: 'user', content: 'hi' }]);
+assert(a3.content === '嗨' && a3.finishReason === 'end_turn', `anthropic via requestUrl: ${a3.content}`);
+
+console.log('api ok: requestUrl (stream-less bodies) + fetchImpl (streaming) for both protocols');
