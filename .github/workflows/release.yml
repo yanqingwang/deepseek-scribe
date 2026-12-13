@@ -1,0 +1,36 @@
+name: release
+
+# Tag a version (e.g. 0.3.0) whose manifest.json already says 0.3.0.
+on:
+  push:
+    tags:
+      - '*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - name: Check the tag matches manifest.json
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          manifest=$(node -p "require('./manifest.json').version")
+          if [ "$tag" != "$manifest" ]; then
+            echo "tag $tag does not match manifest version $manifest" >&2
+            exit 1
+          fi
+      - name: Create the release (assets: main.js, manifest.json, styles.css)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          printf 'Release %s — see the repository history for changes.\n' "$tag" > notes.md
+          gh release create "$tag" main.js manifest.json styles.css --title "$tag" --notes-file notes.md

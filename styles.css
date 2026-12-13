@@ -1,0 +1,213 @@
+/* DeepSeek Scribe — chat sidebar, tool cards, approvals. Uses Obsidian theme variables. */
+.dss-root {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+	font-size: var(--font-ui-small);
+}
+
+.dss-header {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 10px;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+.dss-title {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-weight: 600;
+	flex: 1;
+	min-width: 0;
+}
+.dss-title span:last-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.dss-title-icon { display: inline-flex; }
+.dss-badge {
+	font-size: 10px;
+	color: var(--text-muted);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 999px;
+	padding: 1px 6px;
+	white-space: nowrap;
+}
+.dss-actions { display: flex; gap: 2px; }
+.dss-icon-btn {
+	background: transparent;
+	border: none;
+	color: var(--text-muted);
+	cursor: pointer;
+	padding: 2px 4px;
+	border-radius: 4px;
+	display: inline-flex;
+}
+.dss-icon-btn:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+
+.dss-context {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	padding: 6px 10px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	font-size: 11px;
+	color: var(--text-muted);
+}
+.dss-context.is-empty { display: block; line-height: 1.5; }
+.dss-chip {
+	border: 1px solid var(--background-modifier-border);
+	background: var(--background-secondary);
+	border-radius: 999px;
+	padding: 1px 8px;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.dss-messages {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 10px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.dss-empty { color: var(--text-muted); line-height: 1.6; }
+.dss-empty h3 { margin: 0 0 6px; font-size: 14px; color: var(--text-normal); }
+
+.dss-msg { display: flex; }
+.dss-msg-body {
+	padding: 8px 10px;
+	border-radius: 8px;
+	line-height: 1.55;
+	white-space: pre-wrap;
+	word-break: break-word;
+	max-width: 100%;
+}
+.dss-msg-user { justify-content: flex-end; }
+.dss-msg-user .dss-msg-body {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+	white-space: pre-wrap;
+}
+.dss-msg-assistant .dss-msg-body {
+	background: var(--background-secondary);
+	color: var(--text-normal);
+	white-space: normal;
+}
+.dss-msg-assistant .dss-msg-body.is-empty { display: none; }
+.dss-msg-error .dss-msg-body {
+	background: var(--background-modifier-error);
+	color: var(--text-error);
+}
+
+.dss-typing { font-size: 11px; color: var(--text-faint); }
+
+.dss-reasoning {
+	margin-bottom: 6px;
+	font-size: 11px;
+	color: var(--text-muted);
+}
+.dss-reasoning summary { cursor: pointer; }
+.dss-reasoning pre {
+	white-space: pre-wrap;
+	margin: 4px 0 0;
+	max-height: 200px;
+	overflow: auto;
+}
+
+.dss-tool {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+	padding: 6px 8px;
+	background: var(--background-primary-alt);
+	font-size: 11px;
+}
+.dss-tool-head { display: flex; align-items: center; gap: 6px; }
+.dss-tool-name { font-weight: 600; }
+.dss-tool-state { margin-left: auto; color: var(--text-muted); }
+.dss-tool-state.is-ok { color: var(--color-green); }
+.dss-tool-state.is-err { color: var(--text-error); }
+.dss-tool-args, .dss-tool-result {
+	margin: 4px 0 0;
+	padding: 6px;
+	background: var(--background-secondary);
+	border-radius: 4px;
+	max-height: 180px;
+	overflow: auto;
+	font-size: 10.5px;
+	white-space: pre-wrap;
+}
+
+.dss-approval {
+	border: 1px solid var(--interactive-accent);
+	border-radius: 6px;
+	padding: 8px;
+	background: var(--background-primary-alt);
+}
+.dss-approval-title { font-weight: 600; margin-bottom: 4px; }
+.dss-approval-body {
+	margin: 0 0 6px;
+	padding: 6px;
+	background: var(--background-secondary);
+	border-radius: 4px;
+	max-height: 160px;
+	overflow: auto;
+	font-size: 11px;
+	white-space: pre-wrap;
+}
+.dss-approval.is-approved { border-color: var(--color-green); }
+.dss-approval.is-rejected { border-color: var(--text-error); opacity: 0.75; }
+.dss-approval-state { font-size: 11px; }
+
+.dss-footer {
+	border-top: 1px solid var(--background-modifier-border);
+	padding: 8px 10px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.dss-input {
+	width: 100%;
+	resize: vertical;
+	min-height: 64px;
+	font-family: inherit;
+	font-size: var(--font-ui-small);
+}
+.dss-buttons { display: flex; align-items: center; gap: 8px; }
+.dss-status { flex: 1; font-size: 11px; color: var(--text-faint); }
+.dss-btn {
+	border-radius: 6px;
+	padding: 4px 12px;
+	font-size: 12px;
+	cursor: pointer;
+	border: 1px solid var(--background-modifier-border);
+	background: var(--background-primary);
+	color: var(--text-normal);
+}
+.dss-btn-cta {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+	border-color: var(--interactive-accent);
+}
+.dss-btn:disabled { opacity: 0.5; cursor: default; }
+.dss-rewrite-input { width: 100%; margin: 6px 0 10px; }
+.dss-rewrite-preview pre {
+	max-height: 240px;
+	overflow: auto;
+	white-space: pre-wrap;
+	background: var(--background-secondary);
+	padding: 8px;
+	border-radius: 6px;
+}
+
+.dss-badge-privacy {
+	border-color: var(--interactive-accent);
+	color: var(--interactive-accent);
+}

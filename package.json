@@ -1,0 +1,31 @@
+{
+  "name": "deepseek-scribe",
+  "version": "0.3.0",
+  "description": "DeepSeek-powered AI assistant for Obsidian",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "node scripts/check-i18n.mjs && tsc --noEmit --skipLibCheck && node esbuild.config.mjs production",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "smoke:api": "node scripts/smoke-api.mjs",
+    "smoke:tools": "node scripts/smoke-tools.mjs",
+    "test": "npm run check:i18n && npm run smoke:api && npm run smoke:tools && npm run smoke:providers && npm run smoke:models && npm run smoke:onload",
+    "smoke:providers": "node scripts/smoke-providers.mjs",
+    "smoke:onload": "node scripts/smoke-onload.mjs",
+    "smoke:models": "node scripts/smoke-models.mjs"
+  },
+  "keywords": [
+    "obsidian",
+    "deepseek",
+    "ai",
+    "agent"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "builtin-modules": "^3.3.0",
+    "esbuild": "^0.24.2",
+    "obsidian": "^1.7.2",
+    "typescript": "^5.7.2"
+  }
+}
