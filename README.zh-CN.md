@@ -1,4 +1,4 @@
-# DeepSeek Scribe Lite
+# DeepSeek Scribe
 
 **隐私优先。**  
 > **AI Vault Agent CN 的隐私轻量版**：同一套智能体/服务商设置，体积更小，DeepSeek 优先——并且**不落盘、无记忆、无遥测**。

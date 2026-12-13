@@ -1,7 +1,7 @@
 {
   "id": "deepseek-scribe",
-  "name": "DeepSeek Scribe Lite",
-  "version": "0.3.1",
+  "name": "DeepSeek Scribe",
+  "version": "0.3.2",
   "minAppVersion": "1.11.4",
   "description": "Privacy-first chat assistant for your vault: only the open note is in scope, no history, no memory, no telemetry.",
   "author": "rosswang",

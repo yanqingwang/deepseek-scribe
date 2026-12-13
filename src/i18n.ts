@@ -5,7 +5,7 @@
 export type Lang = 'en' | 'zh';
 
 export const en = {
-	'plugin.name': 'DeepSeek Scribe Lite',
+	'plugin.name': 'DeepSeek Scribe',
 	'view.chat': 'DeepSeek chat (privacy)',
 	'cmd.openChat': 'Open chat',
 	'cmd.rewriteSelection': 'Rewrite selection',
