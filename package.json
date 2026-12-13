@@ -1,6 +1,6 @@
 {
   "name": "deepseek-scribe",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "DeepSeek-powered AI assistant for Obsidian",
   "main": "main.js",
   "scripts": {

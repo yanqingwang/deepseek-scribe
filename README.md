@@ -1,5 +1,6 @@
-# DeepSeek Scribe Lite · Privacy-first
+# DeepSeek Scribe Lite
 
+*Privacy-first.**  
 > **Privacy-first lite edition of AI Vault Agent CN**: same agent/profile settings, a smaller footprint, DeepSeek-first — and **no history, no memory, no telemetry**.
 
 ## Privacy

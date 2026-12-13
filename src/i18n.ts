@@ -5,7 +5,7 @@
 export type Lang = 'en' | 'zh';
 
 export const en = {
-	'plugin.name': 'DeepSeek Scribe Lite · Privacy-first',
+	'plugin.name': 'DeepSeek Scribe Lite',
 	'view.chat': 'DeepSeek chat (privacy)',
 	'cmd.openChat': 'Open chat',
 	'cmd.rewriteSelection': 'Rewrite selection',
@@ -113,7 +113,7 @@ export const en = {
 export type TranslationKey = keyof typeof en;
 
 export const zh: Record<TranslationKey, string> = {
-	'plugin.name': 'DeepSeek Scribe Lite · 隐私优先',
+	'plugin.name': 'DeepSeek Scribe Lite',
 	'view.chat': 'DeepSeek 对话（隐私）',
 	'cmd.openChat': '打开对话',
 	'cmd.rewriteSelection': '改写选中内容',

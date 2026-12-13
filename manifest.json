@@ -1,9 +1,9 @@
 {
   "id": "deepseek-scribe",
-  "name": "DeepSeek Scribe Lite · 隐私优先",
-  "version": "0.3.0",
+  "name": "DeepSeek Scribe Lite",
+  "version": "0.3.1",
   "minAppVersion": "1.11.4",
-  "description": "Privacy-first DeepSeek assistant: no history, no memory, no telemetry — only the note you open. 隐私优先：不落盘、无记忆、无遥测，只操作当前笔记。",
+  "description": "Privacy-first chat assistant for your vault: only the open note is in scope, no history, no memory, no telemetry.",
   "author": "rosswang",
   "authorUrl": "https://github.com/yanqingwang",
   "isDesktopOnly": false
