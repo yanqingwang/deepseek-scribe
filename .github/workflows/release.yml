@@ -4,7 +4,7 @@ name: release
 on:
   push:
     tags:
-      - '*'
+      - '[0-9]+.[0-9]+.[0-9]+'
 
 permissions:
   contents: write
@@ -33,4 +33,5 @@ jobs:
         run: |
           tag="${GITHUB_REF_NAME#v}"
           printf 'Release %s — see the repository history for changes.\n' "$tag" > notes.md
-          gh release create "$tag" main.js manifest.json styles.css --title "$tag" --notes-file notes.md
+          gh release create "$tag" main.js manifest.json styles.css --title "$tag" --notes-file notes.md || \
+            gh release upload "$tag" main.js manifest.json styles.css --clobber
